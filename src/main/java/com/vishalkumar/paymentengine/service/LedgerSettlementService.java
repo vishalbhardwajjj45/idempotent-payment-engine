@@ -23,17 +23,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Settles double-entry ledger transfers atomically with:
  *   1. Canonical ascending UUID account ordering (eliminates A->B / B->A lock cycles & deadlocks).
- *   2. JPA @Version Optimistic Concurrency Control with bounded retries.
+ *   2. JPA @Version Optimistic Concurrency Control with bounded jittered retries.
  *   3. Paired DEBIT (-amount) / CREDIT (+amount) entries enforcing sum == 0.
  */
 @Service
 public class LedgerSettlementService {
 
-    private static final int MAX_OCC_ATTEMPTS = 25;
+    private static final int MAX_OCC_ATTEMPTS = 80;
 
     private final AccountRepository accountRepository;
     private final LedgerTransactionRepository txRepository;
@@ -183,7 +184,8 @@ public class LedgerSettlementService {
 
     private static void backoffBriefly(int attempt) {
         try {
-            Thread.sleep(Math.min(25L, attempt * 2L));
+            long maxDelayMs = Math.min(40L, 4L + attempt);
+            Thread.sleep(ThreadLocalRandom.current().nextLong(2L, maxDelayMs + 1L));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

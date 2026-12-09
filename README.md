@@ -26,7 +26,7 @@ stateDiagram-v2
 ## Core Concurrency & Financial Integrity Guarantees
 
 - **Zero Duplicate Charges (`IdempotencyService`):** Atomically claims `Idempotency-Key` via PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` in a `REQUIRES_NEW` transaction. Concurrent identical bursts receive `409 Conflict`, completed retries receive cached `200 OK` (`X-Idempotent-Replay: true`), and payload tampering with the same key is rejected with `422 Unprocessable Entity`.
-- **Zero Deadlocks (`LedgerSettlementService`):** Acquires and flushes accounts in **canonical ascending UUID order** (`min(src, dst)` -> `max(src, dst)`) combined with JPA `@Version` Optimistic Concurrency Control and bounded retries (`25` max attempts), completely eliminating lock-order cycles on opposing `A->B` and `B->A` bursts.
+- **Zero Deadlocks (`LedgerSettlementService`):** Acquires and flushes accounts in **canonical ascending UUID order** (`min(src, dst)` -> `max(src, dst)`) combined with JPA `@Version` Optimistic Concurrency Control and bounded jittered retries (`80` max attempts), completely eliminating lock-order cycles on opposing `A->B` and `B->A` bursts.
 - **Double-Entry Bookkeeping Invariant (`V1__init_ledger_and_idempotency.sql`):** Every transfer writes a paired `DEBIT` (`-amount`) and `CREDIT` (`+amount`) row to `ledger_entries` with PostgreSQL `CHECK` constraints, ensuring `SUM(signed_amount_minor) == 0` globally at all times.
 - **Crash-Recovery Reconciliation (`ReconciliationService`):** `@Scheduled` background sweeper scans `PROCESSING` keys whose `locked_until` TTL expired after a worker crash, queries `BankGatewayClient`, and idempotently settles missed ledger transactions via `ledger_transactions.idempotency_key` `UNIQUE` protection.
 
