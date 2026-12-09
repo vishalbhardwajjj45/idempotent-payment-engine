@@ -1,0 +1,36 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: idempotent-payment-engine
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:payment_engine}
+    username: ${DB_USER:payment}
+    password: ${DB_PASSWORD:payment}
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 5
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+payment:
+  idempotency:
+    ttl-hours: ${IDEMPOTENCY_TTL_HOURS:24}
+    processing-lock-seconds: ${IDEMPOTENCY_PROCESSING_LOCK_SECONDS:15}
+  reconciliation:
+    fixed-delay-ms: ${RECONCILIATION_FIXED_DELAY_MS:10000}
+  gateway:
+    mock-mode: ${GATEWAY_MOCK_MODE:true}
+    transient-failure-rate: ${GATEWAY_TRANSIENT_FAILURE_RATE:0.0}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

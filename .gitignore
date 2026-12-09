@@ -1,0 +1,16 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.flattened-pom.xml
+.mvn/
+*.class
+*.log
+*.jar
+*.war
+
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+.env
+.env.local
