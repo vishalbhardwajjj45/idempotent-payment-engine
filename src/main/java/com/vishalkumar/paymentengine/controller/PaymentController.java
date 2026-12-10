@@ -9,6 +9,8 @@ import com.vishalkumar.paymentengine.model.TransferRequest;
 import com.vishalkumar.paymentengine.repository.AccountRepository;
 import com.vishalkumar.paymentengine.repository.LedgerEntryRepository;
 import com.vishalkumar.paymentengine.repository.LedgerTransactionRepository;
+import com.vishalkumar.paymentengine.service.OutboxPublisherService;
+import com.vishalkumar.paymentengine.service.OutboxPublisherService.PublishBatchResult;
 import com.vishalkumar.paymentengine.service.PaymentService;
 import com.vishalkumar.paymentengine.service.ReconciliationService;
 import com.vishalkumar.paymentengine.service.ReconciliationService.ReconciliationResult;
@@ -36,19 +38,22 @@ public class PaymentController {
     private final LedgerTransactionRepository txRepository;
     private final PaymentService paymentService;
     private final ReconciliationService reconciliationService;
+    private final OutboxPublisherService outboxPublisherService;
 
     public PaymentController(
             AccountRepository accountRepository,
             LedgerEntryRepository entryRepository,
             LedgerTransactionRepository txRepository,
             PaymentService paymentService,
-            ReconciliationService reconciliationService
+            ReconciliationService reconciliationService,
+            OutboxPublisherService outboxPublisherService
     ) {
         this.accountRepository = accountRepository;
         this.entryRepository = entryRepository;
         this.txRepository = txRepository;
         this.paymentService = paymentService;
         this.reconciliationService = reconciliationService;
+        this.outboxPublisherService = outboxPublisherService;
     }
 
     @PostMapping("/accounts")
@@ -94,6 +99,19 @@ public class PaymentController {
     @PostMapping("/reconcile")
     public ReconciliationResult triggerReconcile() {
         return reconciliationService.reconcileAt(Instant.now());
+    }
+
+    @GetMapping("/outbox/stats")
+    public Map<String, Long> outboxStats() {
+        return Map.of(
+                "pending", outboxPublisherService.pendingCount(),
+                "published", outboxPublisherService.publishedCount()
+        );
+    }
+
+    @PostMapping("/outbox/publish")
+    public PublishBatchResult triggerOutboxPublish() {
+        return outboxPublisherService.publishPendingBatch();
     }
 
     private static AccountResponse toResponse(AccountEntity e) {
