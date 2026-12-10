@@ -6,6 +6,7 @@ import com.vishalkumar.paymentengine.domain.AccountEntity;
 import com.vishalkumar.paymentengine.domain.IdempotencyKeyEntity;
 import com.vishalkumar.paymentengine.domain.LedgerEntryEntity;
 import com.vishalkumar.paymentengine.domain.LedgerTransactionEntity;
+import com.vishalkumar.paymentengine.domain.OutboxEventEntity;
 import com.vishalkumar.paymentengine.exception.PaymentDomainException;
 import com.vishalkumar.paymentengine.model.PaymentResponse;
 import com.vishalkumar.paymentengine.model.TransferRequest;
@@ -13,6 +14,7 @@ import com.vishalkumar.paymentengine.repository.AccountRepository;
 import com.vishalkumar.paymentengine.repository.IdempotencyKeyRepository;
 import com.vishalkumar.paymentengine.repository.LedgerEntryRepository;
 import com.vishalkumar.paymentengine.repository.LedgerTransactionRepository;
+import com.vishalkumar.paymentengine.repository.OutboxEventRepository;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -40,6 +42,7 @@ public class LedgerSettlementService {
     private final LedgerTransactionRepository txRepository;
     private final LedgerEntryRepository entryRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate requiresNewTx;
 
@@ -48,6 +51,7 @@ public class LedgerSettlementService {
             LedgerTransactionRepository txRepository,
             LedgerEntryRepository entryRepository,
             IdempotencyKeyRepository idempotencyKeyRepository,
+            OutboxEventRepository outboxEventRepository,
             ObjectMapper objectMapper,
             PlatformTransactionManager txManager
     ) {
@@ -55,6 +59,7 @@ public class LedgerSettlementService {
         this.txRepository = txRepository;
         this.entryRepository = entryRepository;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
+        this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.requiresNewTx = new TransactionTemplate(txManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -167,8 +172,26 @@ public class LedgerSettlementService {
                 false,
                 Instant.now()
         );
+        enqueueOutboxEvent(txId, idempotencyKey, response);
         completeIdempotencyKey(idempotencyKey, response);
         return response;
+    }
+
+    private void enqueueOutboxEvent(UUID txId, String idempotencyKey, PaymentResponse response) {
+        try {
+            String eventPayload = objectMapper.writeValueAsString(response);
+            OutboxEventEntity event = new OutboxEventEntity(
+                    UUID.randomUUID(),
+                    "PAYMENT",
+                    txId,
+                    "PAYMENT_SETTLED",
+                    idempotencyKey,
+                    eventPayload
+            );
+            outboxEventRepository.save(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize OutboxEventEntity payload", e);
+        }
     }
 
     private void completeIdempotencyKey(String key, PaymentResponse response) {
